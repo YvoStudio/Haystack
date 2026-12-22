@@ -15,7 +15,12 @@
 
   let cachedCfg = null;
   async function getCfg() {
-    if (!cachedCfg) cachedCfg = await invoke('get_config');
+    // The tab session and the asset adapter must share one roots array,
+    // including local-only Finder roots appended after startup.
+    if (!cachedCfg) cachedCfg = invoke('get_config').catch(error => {
+      cachedCfg = null;
+      throw error;
+    });
     return cachedCfg;
   }
   async function getRoot(idx) {
@@ -62,26 +67,22 @@
   // server.rs 上的 HTTP 仍保留给"复制网络地址"(LAN/外部分享场景)。
   // ============================================================
   let cfgSync = null;
-  let firstRootSync = null;
-  let rootsSync = [];
   let localIpSync = null;
   let httpPortSync = null;
 
-  window.__haystack = { invoke, getCfg, _rootsSync: rootsSync, _cfgSyncRef: () => cfgSync };
+  window.__haystack = { invoke, getCfg, _cfgSyncRef: () => cfgSync };
 
   // 把"navPath (rootIdx/rel) 或 rel"解析成绝对路径
   window.__haystackAbs = async function (navPath) {
     if (!navPath) return await getRoot(0);
     if (isAbs(navPath)) return navPath;
-    const m = navPath.match(/^(\d+)\/(.*)$/);
+    const m = navPath.match(/^(\d+)\/(.*)$/s);
     if (m) return joinAbs(await getRoot(parseInt(m[1])), m[2] || '');
     return joinAbs(await getRoot(0), navPath);
   };
 
   getCfg().then(cfg => {
     cfgSync = cfg;
-    firstRootSync = cfg.roots[0]?.path || null;
-    rootsSync = cfg.roots.map(r => r.path);
     if (document.body) scan(document.body);
   });
   invoke('get_local_ip').then(ip => { localIpSync = ip; }).catch(() => {});
@@ -97,15 +98,16 @@
 
   // 把"navPath (rootIdx/rel) 或 rel"生成 webview 能 fetch 的 asset URL
   function relToAssetUrl(rel) {
-    if (!firstRootSync) return null;
+    const roots = cfgSync?.roots;
+    if (!roots?.length) return null;
     // 解析 root 前缀
-    const m = rel.match(/^(\d+)\/(.*)$/);
+    const m = rel.match(/^(\d+)\/(.*)$/s);
     let rootPath, actualRel;
-    if (m && rootsSync[m[1]]) {
-      rootPath = rootsSync[parseInt(m[1])];
+    if (m && roots[m[1]]) {
+      rootPath = roots[m[1]].path;
       actualRel = m[2];
     } else {
-      rootPath = firstRootSync;
+      rootPath = roots[0].path;
       actualRel = rel;
     }
     const abs = isAbs(actualRel) ? actualRel : joinAbs(rootPath, actualRel);
@@ -162,7 +164,7 @@
   async function openLocal(rel) {
     let cleaned = rel.replace(/^\/?www\//, '');
     try { cleaned = decodeURIComponent(cleaned); } catch {}
-    const m = cleaned.match(/^(\d+)\/(.*)$/);
+    const m = cleaned.match(/^(\d+)\/(.*)$/s);
     let rootIdx = 0, actualRel = cleaned;
     if (m) { rootIdx = parseInt(m[1]); actualRel = m[2]; }
     const root = await getRoot(rootIdx);

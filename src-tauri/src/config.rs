@@ -45,6 +45,9 @@ impl Default for AppConfig {
 
 pub struct ConfigStore {
     inner: Mutex<AppConfig>,
+    // Only native Finder selections may add these. Settings and the HTTP
+    // server always use snapshot(), which contains persistent roots only.
+    temporary: Mutex<Vec<RootConfig>>,
     file: PathBuf,
 }
 
@@ -64,14 +67,34 @@ impl ConfigStore {
             fs::write(&file, serde_json::to_string_pretty(&cfg)?)?;
             cfg
         };
-        Ok(Self {
+        Ok(Self::new(cfg, file))
+    }
+
+    pub(crate) fn new(cfg: AppConfig, file: PathBuf) -> Self {
+        Self {
             inner: Mutex::new(cfg),
+            temporary: Mutex::new(Vec::new()),
             file,
-        })
+        }
     }
 
     pub fn snapshot(&self) -> AppConfig {
         self.inner.lock().unwrap().clone()
+    }
+
+    pub fn browsing_snapshot(&self) -> AppConfig {
+        let mut cfg = self.snapshot();
+        cfg.roots
+            .extend(self.temporary.lock().unwrap().iter().cloned());
+        cfg
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    pub fn add_temporary_root(&self, root: RootConfig) {
+        let mut roots = self.temporary.lock().unwrap();
+        if !roots.iter().any(|r| r.path == root.path) {
+            roots.push(root);
+        }
     }
 
     pub fn replace(&self, new_cfg: AppConfig) -> anyhow::Result<()> {
@@ -82,11 +105,37 @@ impl ConfigStore {
 
     /// 校验绝对路径是否落在任一根目录下;返回命中的根。
     pub fn resolve_within_roots(&self, target: &Path) -> Option<RootConfig> {
-        let cfg = self.inner.lock().unwrap();
-        cfg.roots
+        if target
+            .components()
+            .any(|p| p == std::path::Component::ParentDir)
+        {
+            return None;
+        }
+        if let Some(root) = self
+            .inner
+            .lock()
+            .unwrap()
+            .roots
             .iter()
             .find(|r| target.starts_with(&r.path))
-            .cloned()
+        {
+            return Some(root.clone());
+        }
+        let root = self
+            .temporary
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|r| target.starts_with(&r.path))
+            .cloned()?;
+        // New files may not exist yet. Check the closest existing ancestor
+        // without following a broken symlink out of a temporary directory.
+        let existing = target.ancestors().find(|p| p.symlink_metadata().is_ok())?;
+        existing
+            .canonicalize()
+            .ok()?
+            .starts_with(&root.path)
+            .then_some(root)
     }
 }
 

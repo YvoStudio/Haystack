@@ -20,10 +20,17 @@ Cross-platform desktop file manager — turn any directory into a searchable, pr
   - Code / text (syntax highlighting via highlight.js)
   - Markdown (rendered with marked.js)
   - HTML (iframe preview + one-click view source)
-  - PDF (rendered inline via WebKit)
-  - Office / archives and other binaries (info card with metadata)
+  - PDF previews use the bundled PDF.js viewer for continuous scrolling, zoom, fit to width and text selection
+  - Word (DOCX, DOCM, DOTX) supports continuous scrolling through formatted text, tables and embedded images
+  - Spreadsheets (XLSX, XLS, XLSB, XLSM, XLTX, ODS, Numbers, CSV, TSV) support multiple sheets, merged cells, dates and amounts. Click a cell to see its contents or formula. Formula results come from the file's cache.
+  - Presentations (PPTX, PPSX, PPTM, POTX) display static slides in presentation order. Use the arrow keys, navigation buttons or slider to change slides.
+  - Legacy DOC and PPT files, archives and other binaries show a file information card
 - **Search** — recursive filename search within a root, supports extension search like `.png`
 - **Keyboard** — arrow keys, Enter, Backspace, Esc
+
+Click a file or use the Open in Haystack service in Finder. Press Esc to close the preview or click Open to use the default application. Office previews are local and read-only. They require no Office installation and never upload files, load external links, run macros or recalculate formulas.
+
+Office previews are limited to 32 MiB and show up to the first 1,000 rows and 128 columns per sheet. Password-protected files and oversized expanded content cannot be previewed. Complex layouts, charts and page breaks may differ from the original application. Slide animations, audio and video do not play.
 
 ### Using tabs
 - Click `+` to open the current folder in a new tab; click a tab to switch, or its `×` / middle-click to close (one tab always remains)
@@ -49,7 +56,7 @@ Cross-platform desktop file manager — turn any directory into a searchable, pr
 - Each root can have its own URL prefix (e.g. `http://192.168.1.10:8765/projects`)
 - Routes map URL prefixes to local directories, automatically exposing them to other machines on the network
 - No nginx or other external HTTP server required
-- Safety: only roots with an explicit `urlBase` are exposed; others are local-only
+- Saved roots without a `urlBase` use their folder name as the sharing prefix. Temporary folders opened from Finder add no sharing routes.
 
 ### Settings panel (gear button)
 - Add / remove roots, configure URL prefixes
@@ -77,6 +84,12 @@ Download the package for your platform from [Releases](https://github.com/YvoStu
 
 Download the `.dmg` (`aarch64` for Apple Silicon, `x64` for Intel) and drag it to your Applications folder. The app is Apple-signed and notarized.
 
+In Finder, right-click selected files or folders and choose **Services → 在 Haystack 中打开** (Open in Haystack). Haystack launches or brings its existing window forward. Each item opens in a new tab. Files are selected in their parent folders, and if the last item is a file, its preview opens automatically.
+
+Folders outside your configured roots appear as temporary local folders in the sidebar. They do not change settings or saved sessions. Bookmarks, color tags and network links are unavailable for these folders. Reloading the window or quitting the app clears temporary tabs.
+
+If the command is missing, launch Haystack once from Applications and check that the service is enabled in **System Settings → Keyboard → Keyboard Shortcuts → Services**.
+
 ### Windows
 
 Download `.msi` or `.exe` and run it. Windows 11 ships with WebView2; on Windows 10 the installer will prompt to install it on first launch.
@@ -95,7 +108,7 @@ Requires [Rust](https://rustup.rs/) 1.77+ and Node.js 18+:
 ```bash
 git clone git@github.com:YvoStudio/Haystack.git
 cd Haystack
-npm install
+npm install                          # also copies offline preview libraries and licenses to src/vendor/
 npx tauri icon src/favicon.svg       # generate icons (first time only)
 npm run dev                          # development
 npm run build                        # produces a package for the current platform

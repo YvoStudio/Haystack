@@ -5,6 +5,8 @@ let tabNavigationVersion = 0;
 let displayedTabId = null;
 let displayedTabPath = null;
 let sessionSaveTimer = null;
+// Only the explicit selection in this tab bypasses the hidden-file filter.
+const finderSelection = new WeakMap();
 const mainPane = document.querySelector('.main');
 const tabList = document.getElementById('tabList');
 
@@ -253,10 +255,73 @@ tabList.addEventListener('keydown', e => {
   document.getElementById(tabSession.activeId)?.focus({ preventScroll: true });
 });
 
-function tabCommandsBlocked() {
-  return !tabSession || document.getElementById('preview-modal') ||
+function tabCommandsBlocked(allowPreview = false) {
+  const modal = document.getElementById('preview-modal');
+  return !tabSession || (modal && !(allowPreview && modal.dataset.filePreview)) ||
     document.getElementById('settings-modal') || document.querySelector('.hsu-overlay') ||
     document.getElementById('gotoPathOverlay').style.display !== 'none';
+}
+
+// Keep pending requests in Rust while a settings dialog or an editor owns
+// the window. Both can contain unsaved input, and saving settings reloads it.
+function waitForFinderOpen() {
+  if (!tabCommandsBlocked(true)) return;
+  return new Promise(resolve => {
+    const observer = new MutationObserver(() => {
+      if (tabCommandsBlocked(true)) return;
+      observer.disconnect();
+      resolve();
+    });
+    observer.observe(document.body, { childList: true });
+    observer.observe(document.getElementById('gotoPathOverlay'), { attributes: true });
+  });
+}
+
+async function openFinderSelection() {
+  await waitForFinderOpen();
+  const requests = await window.__haystack.invoke('take_finder_requests');
+  const errors = requests.filter(r => r.error);
+  if (errors.length) showToast(errors.map(r => r.error).join('、'));
+  const targets = requests.filter(r => r.root);
+  if (!targets.length) return;
+
+  await waitForFinderOpen();
+  document.querySelector('#preview-modal[data-file-preview]')?.remove();
+  captureActiveTab();
+  const count = tabSession.roots.length;
+  for (const { root, dir, file } of targets) {
+    const rootIdx = tabSession.finderRoot(root);
+    const tab = tabSession.open(makeNavPath(rootIdx, dir));
+    if (file) {
+      tab.selectedName = file;
+      finderSelection.set(tab, tab.path + file);
+    }
+  }
+  if (tabSession.roots.length !== count) await rebuildTree();
+  const tab = tabSession.active;
+  const file = tab.selectedName;
+  if (!await showActiveTab() || !file) return;
+  const item = getFileItems()[fileSelectedIdx];
+  if (item?.dataset.name !== file || item.dataset.type !== 'file') {
+    showToast('无法定位文件：' + file);
+    return;
+  }
+  item.scrollIntoView({ block: 'nearest' });
+  await waitForFinderOpen();
+  if (tab === tabSession.active && item.isConnected) previewFile(previewUrl(tab.path, file), file);
+}
+
+async function startFinderService() {
+  if (!navigator.platform.startsWith('Mac') || !window.__TAURI__?.event) return;
+  // Subscribe before draining the startup queue so there is no gap between
+  // cold launch and subsequent services. Serialize overlapping notifications.
+  let pending = Promise.resolve();
+  const drain = () => {
+    pending = pending.then(openFinderSelection).catch(error => showToast('Finder 打开失败：' + error));
+  };
+  const unlisten = await window.__TAURI__.event.listen('haystack:finder-open', drain);
+  window.addEventListener('pagehide', unlisten, { once: true });
+  drain();
 }
 
 // macOS menu accelerators are consumed natively, before webview keydown.
@@ -310,10 +375,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveT
     tabSession = new HaystackTabs.TabSession(cfg.roots, saved, {
       path: readHashPath(), viewMode: currentViewMode, sort: currentSort,
     });
-    tabSession.rootConfig = cfg.roots;
     window.HaystackLiveUpdates.start();
     await rebuildTree();
     await showActiveTab();
+    startFinderService().catch(error => console.warn('[finder]', error));
   } catch (e) {
     console.error('[tabs:init]', e);
     const message = document.createElement('div');

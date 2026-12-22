@@ -6,11 +6,11 @@ const activeTab = page => page.getByRole('tab', { selected: true });
 // Exercise the real api.js adapter, including invoke's non-cancellable promises.
 // An auto fixture (rather than module-level hooks) also works when one worker
 // loads several spec files through Node's shared require cache.
-const test = base.extend({ app: [async ({ page }, use) => {
+const test = base.extend({ macOS: [false, { option: true }], app: [async ({ page, macOS }, use) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.route('https://cdnjs.cloudflare.com/**', route => route.fulfill({ body: '' }));
-  await page.addInitScript(() => {
+  await page.addInitScript(macOS => {
+    if (macOS) Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
     const directory = name => ({ name, type: 'directory', size: 0, mtime: '100' });
     const file = (name, size = 10) => ({ name, type: 'file', size, mtime: String(size) });
     const listeners = new Map();
@@ -42,7 +42,13 @@ const test = base.extend({ app: [async ({ page }, use) => {
         invoke: async (command, args = {}) => {
           const f = window.fixture;
           f.calls.push({ command, args });
-          if (command === 'get_config') return f.cfg;
+          if (command === 'get_config') return structuredClone(f.cfg);
+          if (command === 'take_finder_requests') {
+            // Like the native queue, pending paths survive a webview reload.
+            const pending = sessionStorage.getItem('fixture.finderRequests');
+            sessionStorage.removeItem('fixture.finderRequests');
+            return pending ? JSON.parse(pending) : [];
+          }
           if (command === 'plugin:app|version') return '0.1.11';
           if (command === 'can_install_updates') return f.updater.canInstall;
           if (command === 'get_local_ip') return '127.0.0.1';
@@ -83,7 +89,7 @@ const test = base.extend({ app: [async ({ page }, use) => {
         },
       },
     };
-  });
+  }, macOS);
   await page.goto('/');
   await expect(row(page, 'Alpha')).toBeVisible();
   await expect.poll(() => page.evaluate(() => fixture.watched.length)).toBeGreaterThan(0);

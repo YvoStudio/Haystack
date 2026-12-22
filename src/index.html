@@ -9,12 +9,23 @@
 <script src="updater.js"></script>
 <script src="tabs.js"></script>
 <script src="live-updates.js"></script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="preview-scroll.js"></script>
+<script src="pdf-preview.js"></script>
+<script src="office-preview.js"></script>
+<link rel="stylesheet" href="vendor/github.min.css">
+<script src="vendor/highlight.min.js"></script>
+<script src="vendor/marked.min.js"></script>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; overflow: hidden; }
+  .pdf-scroll { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; outline: none; }
+  .pdf-status { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+    background: #edf0f4; padding: 24px; font-size: 14px; color: #585e68; }
+  .pdf-tools { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .pdf-tools span { margin-right: 6px; font-size: 12px; font-variant-numeric: tabular-nums; color: #666; }
+  .pdf-tools button { background: #eee; color: #333; border: 0; border-radius: 6px; padding: 0 9px;
+    font-size: 13px; min-width: 26px; height: 25px; cursor: pointer; }
+  .pdf-tools button:hover { background: #ddd; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
     background: #fff; color: #333; line-height: 1.6;
@@ -502,14 +513,14 @@ const API = '/www/_list/';
 
 // 可以在浏览器中直接打开（新标签）的文件类型
 const INLINE_EXTS = new Set([
-  'txt','md','log','json','yaml','yml','toml','ini','conf','cfg','csv','xml',
+  'txt','md','log','json','yaml','yml','toml','ini','conf','cfg','xml',
   'js','mjs','cjs','ts','tsx','jsx','py','py3','sh','bash','zsh','css','html','htm','sql','jsonl',
   'java','kt','scala','groovy','rb','pl','pm','lua','go','rs','swift',
   'c','h','cpp','hpp','cc','cxx','cs','m','mm','r','jl','hs','erl',
   'ex','exs','clj','php','asp','jsp','bat','ps1','vb','vbs',
   'asm','s','graphql','proto','tf','tfvars','makefile','cmake','gradle','sbt',
   'png','jpg','jpeg','gif','svg','webp','bmp','ico',
-  'pdf',
+  'pdf', ...OFFICE_FORMATS.keys(),
   'mp4','webm','mp3','ogg','wav',
 ]);
 const TEXT_EXTS = new Set([
@@ -552,6 +563,7 @@ function fmtDate(s) {
 }
 // ---- macOS 风格 SVG 图标 ----
 const SVG = {
+  presentation: `<svg viewBox="0 0 24 24" fill="none"><path d="M6 2h8l6 6v12a2 2 0 01-2 2H6a2 2 0 01-2-2V4a2 2 0 012-2z" fill="#FFB399"/><path d="M14 2l6 6h-4a2 2 0 01-2-2V2z" fill="#F48D68"/><path d="M7 10h10v6H7zM12 16v2M10 18h4" stroke="#AD3D19" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/></svg>`,
   folder: `<svg viewBox="0 0 24 24" fill="none"><path d="M2 6a2 2 0 012-2h5l2 2h9a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" fill="#64B5F6"/><path d="M2 8h20v10a2 2 0 01-2 2H4a2 2 0 01-2-2V8z" fill="#90CAF9"/></svg>`,
   folderOpen: `<svg viewBox="0 0 24 24" fill="none"><path d="M2 6a2 2 0 012-2h5l2 2h9a2 2 0 012 2v1H2V6z" fill="#64B5F6"/><path d="M1 10h19.5a2 2 0 011.9 2.6l-1.8 6A2 2 0 0118.7 20H4.3a2 2 0 01-1.9-1.4l-2.3-6A1.5 1.5 0 011.5 10z" fill="#90CAF9"/></svg>`,
   file: `<svg viewBox="0 0 24 24" fill="none"><path d="M6 2h8l6 6v12a2 2 0 01-2 2H6a2 2 0 01-2-2V4a2 2 0 012-2z" fill="#E0E0E0"/><path d="M14 2l6 6h-4a2 2 0 01-2-2V2z" fill="#BDBDBD"/></svg>`,
@@ -579,8 +591,10 @@ function fileIcon(name) {
   if (ext === 'md' || ext === 'markdown') return SVG.markdown;
   if (ext === 'json') return SVG.json;
   if (ext === 'pdf') return SVG.pdf;
-  if (ext === 'doc' || ext === 'docx' || ext === 'txt' || ext === 'log') return SVG.doc;
-  if (ext === 'xls' || ext === 'xlsx') return SVG.spreadsheet;
+  const office = OFFICE_FORMATS.get(ext);
+  if (ext === 'doc' || office?.kind === 'docx' || ext === 'txt' || ext === 'log') return SVG.doc;
+  if (office?.kind === 'sheet') return SVG.spreadsheet;
+  if (office?.kind === 'slides' || ext === 'ppt') return SVG.presentation;
   if (imageExts.has(ext)) return SVG.image;
   if (videoExts.has(ext)) return SVG.video;
   if (audioExts.has(ext)) return SVG.audio;
@@ -658,6 +672,7 @@ function setColorTag(filePath, color) {
   invalidateDirCache();
 }
 function getColorTag(filePath) {
+  if (tabSession?.isTemporary(filePath)) return null;
   return getColorTags()[filePath] || null;
 }
 
@@ -735,6 +750,7 @@ function bindMoreMenuDismissal(menu, trigger) {
 }
 
 function showMoreMenu(btn, localPath, relPath, isDir) {
+  const temporary = tabSession.isTemporary(relPath);
   _removeActiveMoreMenuDom();
   const menu = document.createElement('div');
   menu.className = 'more-menu open';
@@ -797,7 +813,7 @@ function showMoreMenu(btn, localPath, relPath, isDir) {
     }
   });
 
-  if (!isDir) items.push({
+  if (!isDir && !temporary) items.push({
     icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     label: '复制地址',
     action: async () => {
@@ -842,7 +858,7 @@ function showMoreMenu(btn, localPath, relPath, isDir) {
   });
 
   // 分隔线
-  items.push({ sep: true });
+  if (!temporary) items.push({ sep: true });
 
   for (const item of items) {
     if (item.sep) {
@@ -888,7 +904,7 @@ function showMoreMenu(btn, localPath, relPath, isDir) {
     });
     colorRow.appendChild(dot);
   }
-  menu.appendChild(colorRow);
+  if (!temporary) menu.appendChild(colorRow);
 
   document.body.appendChild(menu);
   bindMoreMenuDismissal(menu, btn);
@@ -998,6 +1014,8 @@ async function fetchDir(navPath, sort = currentSort, showHidden = getShowHidden(
   // back into the cache; keep the initiating tab's sort/hidden preferences.
   if (generation !== dirCacheGeneration) return fetchDir(navPath, sort, showHidden);
   const filtered = items.filter(i => {
+    // An explicit Finder selection is visible even when dotfiles are hidden.
+    if (i.type === 'file' && finderSelection.get(tabSession.active) === navPath + i.name) return true;
     if (blocked(i.name, rel)) return false;
     if (i.name.startsWith('.')) {
       if (BLACKLIST.whitelist && BLACKLIST.whitelist.includes(i.name)) return true;
@@ -1148,11 +1166,13 @@ function renderBreadcrumb(navPath) {
     ? `<svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.6.8-4.9 4.5 1.3 6.9L12 17.3 6.1 20.5l1.3-6.9L2.5 9.1l6.6-.8z" fill="#f59e0b" stroke="#f59e0b" stroke-width="1" stroke-linejoin="round"/></svg>`
     : `<svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.6.8-4.9 4.5 1.3 6.9L12 17.3 6.1 20.5l1.3-6.9L2.5 9.1l6.6-.8z" fill="none" stroke="#aaa" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
   html += `<button class="btn-more" id="btnBcMore" title="更多操作" style="margin-left:16px;">···</button>`;
-  html += `<button class="btn-star${starred ? ' active' : ''}" id="btnStar" title="${starred ? '取消收藏' : '收藏当前目录'}">${starSvg}</button>`;
+  if (!tabSession.isTemporary(navPath)) {
+    html += `<button class="btn-star${starred ? ' active' : ''}" id="btnStar" title="${starred ? '取消收藏' : '收藏当前目录'}">${starSvg}</button>`;
+  }
   html += `<span id="bcStats" style="font-size:11px;color:#999;margin-left:8px;white-space:nowrap;"></span>`;
   html += `<span style="position:relative;display:inline-flex;margin-left:4px;"><button class="btn-create" id="btnCreate" title="新建文件"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button><div class="create-menu" id="createMenu"></div></span>`;
   bc.innerHTML = html;
-  document.getElementById('btnStar').addEventListener('click', () => {
+  document.getElementById('btnStar')?.addEventListener('click', () => {
     toggleBookmark(navPath);
     renderBreadcrumb(navPath);
   });
@@ -1597,9 +1617,6 @@ async function renderListView(el, items, navPath, viewMode, isCurrent) {
     const colorDot = createColorDot(isDir ? itemNavPathDir : itemNavPath);
     if (colorDot) nameEl.appendChild(colorDot);
 
-    const fileExt = item.name.split('.').pop().toLowerCase();
-    const isBinary = BINARY_EXTS.has(fileExt) || OFFICE_EXTS.has(fileExt);
-
     if (isDir) {
       nameEl.classList.add('clickable');
       row.style.cursor = 'pointer';
@@ -1607,7 +1624,7 @@ async function renderListView(el, items, navPath, viewMode, isCurrent) {
     } else {
       nameEl.classList.add('clickable');
       row.style.cursor = 'pointer';
-      row.addEventListener('click', () => { previewFile(filePath, item.name); });
+      row.addEventListener('click', () => previewFile(previewUrl(navPath, item.name), item.name));
     }
 
     const nameWrap = document.createElement('div');
@@ -1756,7 +1773,7 @@ async function renderThumbView(el, items, navPath, isLarge, isCurrent) {
     if (isDir) {
       card.addEventListener('click', () => navigate(itemNavPathDir));
     } else {
-      card.addEventListener('click', () => { previewFile(filePath, item.name); });
+      card.addEventListener('click', () => previewFile(previewUrl(navPath, item.name), item.name));
     }
 
     grid.appendChild(card);
@@ -1818,7 +1835,9 @@ function buildActions(filePath, localPath, isDir = false) {
   });
 
   actions.appendChild(btnFinder);
-  actions.appendChild(createStarBtn(relFilePath, isDir ? 'directory' : 'file'));
+  if (!tabSession.isTemporary(relFilePath)) {
+    actions.appendChild(createStarBtn(relFilePath, isDir ? 'directory' : 'file'));
+  }
   actions.appendChild(btnCopy);
 
   const btnMore = document.createElement('button');
@@ -1837,7 +1856,7 @@ function buildActions(filePath, localPath, isDir = false) {
 const MD_EXTS = new Set(['md','markdown']);
 const VIDEO_EXTS = new Set(['mp4','webm','mov','ogg']);
 const AUDIO_EXTS_PLAY = new Set(['mp3','wav','ogg','aac','flac']);
-const OFFICE_EXTS = new Set(['docx','xlsx','pptx','doc','xls','ppt']);
+const LEGACY_OFFICE_EXTS = new Set(['doc','ppt']);
 const BINARY_EXTS = new Set(['dmg','zip','msi','exe','pkg','jar','rar','7z','gz','tar','bz2','iso','bin','dll','so','dylib','app','deb','rpm','apk','ipa','war','ear','class','pyc','pyo','o','a','lib','whl','egg','ttf','otf','woff','woff2','eot','ttc']);
 // 扩展名 → highlight.js 语言名映射
 const LANG_MAP = {
@@ -1863,25 +1882,25 @@ function previewFile(url, name) {
   const fileInfo = cached && cached.find(f => f.name === name);
   const size = fileInfo ? fileInfo.size : 0;
 
-  // 浏览器原生流式预览(image/video/audio/pdf):不 fetch 全文,大小再大也不会卡
+  // 图片和媒体由浏览器直接加载。PDF 单独按页渲染。
   if (IMAGE_EXTS.has(ext)) { showImagePreview(url, name); return; }
   if (VIDEO_EXTS.has(ext)) { showVideoPreview(url, name); return; }
   if (AUDIO_EXTS_PLAY.has(ext)) { showAudioPreview(url, name); return; }
   if (ext === 'pdf') { showPdfPreview(url, name); return; }
-  // 二进制/办公文档:本来就只显示图标
-  if (BINARY_EXTS.has(ext) || OFFICE_EXTS.has(ext)) {
-    showLargeFilePreview(url, name, size); return;
+  if (OFFICE_FORMATS.has(ext)) { showOfficePreview(url, name, size, ext); return; }
+  if (BINARY_EXTS.has(ext) || LEGACY_OFFICE_EXTS.has(ext)) {
+    showFileInfo(url, name, size, '暂不支持此格式的预览，可点击“打开”使用默认应用。'); return;
   }
 
   // 以下都要把整文件 fetch 成文本 → > 5MB 直接拒,避免吃满内存和卡死 UI 线程
-  if (size > 5 * 1024 * 1024) { showLargeFilePreview(url, name, size); return; }
+  if (size > 5 * 1024 * 1024) { showFileInfo(url, name, size, '文件过大，无法预览'); return; }
 
   if (HTML_EXTS.has(ext)) { showHtmlPreview(url, name); return; }
   if (MD_EXTS.has(ext)) { showMarkdownPreview(url, name); return; }
   showCodePreview(url, name);
 }
 
-function showLargeFilePreview(url, name, size) {
+function showFileInfo(url, name, size, message) {
   const box = createModal(name, url);
   const wrap = document.createElement('div');
   wrap.style.cssText = 'flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fafafa;gap:16px;';
@@ -1893,8 +1912,8 @@ function showLargeFilePreview(url, name, size) {
   info.style.cssText = 'font-size:15px;color:#999;';
   info.textContent = fmtSize(size);
   const hint = document.createElement('div');
-  hint.style.cssText = 'font-size:13px;color:#ccc;';
-  hint.textContent = '文件过大，无法预览';
+  hint.style.cssText = 'font-size:13px;color:#68686f;';
+  hint.textContent = message;
   wrap.append(iconWrap, info, hint);
   box.appendChild(wrap);
 }
@@ -1905,6 +1924,7 @@ function createModal(titleText, fileUrl) {
 
   const overlay = document.createElement('div');
   overlay.id = 'preview-modal';
+  overlay.dataset.filePreview = 'true';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.3);z-index:1000;display:flex;align-items:stretch;justify-content:center;padding:20px;';
 
   const box = document.createElement('div');
@@ -1941,9 +1961,18 @@ function createModal(titleText, fileUrl) {
   box.appendChild(header);
 
   overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
-  document.addEventListener('keydown', function handler(e) {
-    if (e.key === 'Escape') { overlay.remove(); document.removeEventListener('keydown', handler); }
+  // 切换文件、关闭标签页等操作也会直接移除弹窗。
+  const lifetime = new AbortController();
+  box.previewSignal = lifetime.signal;
+  const observer = new MutationObserver(() => {
+    if (overlay.isConnected) return;
+    observer.disconnect();
+    lifetime.abort();
   });
+  observer.observe(document.body, { childList: true });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') overlay.remove();
+  }, { signal: box.previewSignal });
   overlay.appendChild(box);
   document.body.appendChild(overlay);
 
@@ -2138,7 +2167,7 @@ function showImagePreview(url, name) {
   if (cached) {
     currentImages = cached
       .filter(i => i.type !== 'directory' && IMAGE_EXTS.has(i.name.split('.').pop().toLowerCase()))
-      .map(i => ({ url: BASE + rel + i.name, name: i.name }));
+      .map(i => ({ url: previewUrl(rel, i.name), name: i.name }));
   } else {
     currentImages = [{ url, name }];
   }
@@ -2268,35 +2297,6 @@ function showImagePreview(url, name) {
   show(idx);
 }
 
-function showOfficePreview(url, name) {
-  const fullUrl = encodeURIComponent(location.origin + url);
-  const viewerUrl = `https://view.officeapps.live.com/op/embed.aspx?src=${fullUrl}`;
-  const box = createModal(name, url);
-
-  // 新标签打开按钮
-  const header = box.querySelector('div');
-  const btnOpen = document.createElement('button');
-  btnOpen.style.cssText = 'border:none;background:#eee;color:#333;padding:4px 12px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;margin-left:auto;margin-right:8px;transition:background 0.15s;';
-  btnOpen.style.cssText += 'display:inline-flex;align-items:center;gap:4px;';
-  btnOpen.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>打开';
-  btnOpen.addEventListener('click', () => window.open(viewerUrl, '_blank'));
-  header.insertBefore(btnOpen, header.lastElementChild);
-
-  const iframe = document.createElement('iframe');
-  iframe.src = viewerUrl;
-  iframe.style.cssText = 'flex:1;border:none;width:100%;';
-  iframe.setAttribute('allowfullscreen', 'true');
-  box.appendChild(iframe);
-}
-
-function showPdfPreview(url, name) {
-  const box = createModal(name, url);
-  const iframe = document.createElement('iframe');
-  iframe.src = url;
-  iframe.style.cssText = 'flex:1;border:none;width:100%;background:#525659;';
-  box.appendChild(iframe);
-}
-
 function showHtmlPreview(url, name) {
   const box = createModal(name, url);
   const header = box.querySelector('div');
@@ -2341,7 +2341,7 @@ function showHtmlPreview(url, name) {
 function showVideoPreview(url, name) {
   const navPath = pathFromHash();
   const cached = dirCache[dirCacheKey(navPath)];
-  const fileUrl = name => BASE + (navPath + name).split('/').map(encodeURIComponent).join('/');
+  const fileUrl = name => previewUrl(navPath, name);
   let videos = cached && (url === BASE + navPath + name || url === fileUrl(name))
     ? cached.filter(i => i.type !== 'directory' && VIDEO_EXTS.has(i.name.split('.').pop().toLowerCase()))
       .map(i => ({ name: i.name, url: fileUrl(i.name), size: i.size || 0 }))
@@ -2854,13 +2854,16 @@ let currentRootIdx = 0;
 
 function parseNavPath(navPath) {
   if (!navPath) return { rootIdx: 0, rel: '' };
-  const m = navPath.match(/^(\d+)\/(.*)$/);
+  const m = navPath.match(/^(\d+)\/(.*)$/s);
   if (m) return { rootIdx: parseInt(m[1]), rel: m[2] || '' };
   // 旧格式(无 root 前缀),默认根 0
   return { rootIdx: 0, rel: navPath };
 }
 function makeNavPath(rootIdx, rel) {
   return rootIdx + '/' + (rel || '');
+}
+function previewUrl(navPath, name) {
+  return BASE + (navPath + name).split('/').map(encodeURIComponent).join('/');
 }
 
 // ---- 导航树（标签页导航入口见 tab-ui.js） ----
@@ -2954,7 +2957,7 @@ async function rebuildTree() {
 
     const label = document.createElement('span');
     label.className = 'tree-label';
-    label.textContent = root.name || root.path;
+    label.textContent = (root.name || root.path) + (root.temporary ? '（临时）' : '');
     label.style.fontWeight = '500';
 
     row.append(toggle, icon, label);
@@ -3094,7 +3097,7 @@ document.addEventListener('keydown', (e) => {
         row.click();
       } else if (cardName) {
         const rel = pathFromHash();
-        previewFile(BASE + rel + cardName, cardName);
+        previewFile(previewUrl(rel, cardName), cardName);
       }
       return;
     }
@@ -3344,7 +3347,10 @@ document.addEventListener('mouseup', () => {
 window.__haystackBuildUrl = async function (absPath) {
   if (!absPath || !window.__haystack) return null;
   const cfg = await window.__haystack.getCfg();
-  const root = (cfg.roots || []).find(r => absPath.startsWith(r.path));
+  const root = (cfg.roots || []).find(r => {
+    if (r.temporary || !absPath.startsWith(r.path)) return false;
+    return absPath === r.path || /[\\/]$/.test(r.path) || /[\\/]/.test(absPath[r.path.length]);
+  });
   if (!root) return null;
   let rel = absPath.slice(root.path.length).replace(/^[\/\\]+/, '').replace(/\\/g, '/');
   // 转义只针对会破坏 URL 的字符,保留中文/Unicode 字面量
@@ -3443,7 +3449,7 @@ window.__haystackCopyUrl = async function (absPath) {
         const tabId = tabSession.activeId;
         await navigate(target);
         if (tabSession.activeId === tabId && pathFromHash() === target) {
-          previewFile(BASE + target + filename, filename);
+          previewFile(previewUrl(target, filename), filename);
         }
         return;
       }

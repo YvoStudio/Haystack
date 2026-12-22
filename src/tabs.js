@@ -6,7 +6,9 @@
 
   class TabSession {
     constructor(roots, saved, defaults = {}) {
+      this.rootConfig = roots;
       this.roots = roots.map(root => root.path);
+      this.savedRootCount = roots.length;
       this.tabs = [];
       this.closed = [];
       this.nextId = 1;
@@ -65,6 +67,19 @@
     get active() { return this.tabs.find(tab => tab.id === this.activeId); }
     get canBack() { return this.active.historyIndex > 0; }
     get canForward() { return this.active.historyIndex < this.active.history.length - 1; }
+
+    // Finder may add local roots for the current session. Existing indices stay
+    // stable, including when a later selection reuses an earlier temporary root.
+    finderRoot(root) {
+      const index = this.roots.indexOf(root.path);
+      if (index >= 0) return index;
+      this.rootConfig.push({ ...root, temporary: true });
+      return this.roots.push(root.path) - 1;
+    }
+
+    isTemporary(path) {
+      return Number(path.split('/', 1)[0]) >= this.savedRootCount;
+    }
 
     open(path = this.active.path, { background = false } = {}) {
       path = this.normalize(path);
@@ -125,10 +140,14 @@
     }
 
     snapshot() {
+      const tabs = this.tabs.filter(tab => !this.isTemporary(tab.path));
       return {
-        version: 1, roots: [...this.roots],
-        activeIndex: this.tabs.findIndex(tab => tab.id === this.activeId),
-        tabs: this.tabs.map(({ id, ...tab }) => ({ ...tab, history: [...tab.history] })),
+        version: 1, roots: this.roots.slice(0, this.savedRootCount),
+        activeIndex: Math.max(0, tabs.findIndex(tab => tab.id === this.activeId)),
+        tabs: tabs.map(({ id, history, historyIndex, ...tab }) => {
+          const keep = path => !this.isTemporary(path);
+          return { ...tab, history: history.filter(keep), historyIndex: history.slice(0, historyIndex).filter(keep).length };
+        }),
       };
     }
   }

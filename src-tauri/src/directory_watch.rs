@@ -84,7 +84,7 @@ pub async fn watch_directories(
     watch: State<'_, DirectoryWatch>,
     paths: Vec<String>,
 ) -> Result<bool, String> {
-    let config = store.snapshot();
+    let config = store.browsing_snapshot();
     let inner = watch.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let desired = watch_paths(&config, paths)?;

@@ -4,6 +4,7 @@
   "private": true,
   "description": "Haystack desktop file manager",
   "scripts": {
+    "postinstall": "node scripts/prepare-preview-assets.cjs",
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build",
@@ -15,9 +16,17 @@
     "@tauri-apps/cli": "^2.1.0"
   },
   "dependencies": {
+    "@aiden0z/pptx-renderer": "1.4.0",
+    "@highlightjs/cdn-assets": "11.9.0",
     "@tauri-apps/api": "^2.1.1",
     "@tauri-apps/plugin-dialog": "^2.0.1",
     "@tauri-apps/plugin-opener": "^2.0.0",
-    "@tauri-apps/plugin-shell": "^2.0.1"
+    "@tauri-apps/plugin-shell": "^2.0.1",
+    "docx-preview": "0.4.1",
+    "esbuild": "0.28.2",
+    "jszip": "3.10.1",
+    "marked": "12.0.2",
+    "pdfjs-dist": "5.6.205",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

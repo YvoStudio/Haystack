@@ -5,5 +5,28 @@
     <!-- 打包后的 macOS 应用从启动起就隐藏 Dock 图标，仅保留菜单栏图标。 -->
     <key>LSUIElement</key>
     <true/>
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>在 Haystack 中打开</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>openInHaystack</string>
+            <key>NSPortName</key>
+            <string>Haystack</string>
+            <key>NSRequiredContext</key>
+            <dict>
+                <key>NSApplicationIdentifier</key>
+                <string>com.apple.finder</string>
+            </dict>
+            <key>NSSendFileTypes</key>
+            <array>
+                <string>public.item</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>

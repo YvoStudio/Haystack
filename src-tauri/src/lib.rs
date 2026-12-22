@@ -3,6 +3,10 @@ mod app_menu;
 mod commands;
 mod config;
 mod directory_watch;
+#[cfg(any(target_os = "macos", test))]
+mod finder;
+#[cfg(target_os = "macos")]
+mod finder_service;
 mod protocol;
 mod server;
 
@@ -66,6 +70,11 @@ pub fn run() {
             app.manage(http_state);
             app.manage(store);
             app.manage(directory_watch::DirectoryWatch::new(app.handle().clone()));
+            #[cfg(target_os = "macos")]
+            {
+                app.manage(finder::PendingOpens::default());
+                finder_service::install(app.handle());
+            }
 
             // 系统托盘(macOS 菜单栏图标)
             let show_item = MenuItem::with_id(app, "tray_show", "显示窗口", true, None::<&str>)?;
@@ -147,6 +156,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(target_os = "macos")]
+            finder::take_finder_requests,
             commands::can_install_updates,
             commands::list_dir,
             directory_watch::watch_directories,

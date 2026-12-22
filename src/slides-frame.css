@@ -1,0 +1,54 @@
+.slides-preview {
+  height: 100vh;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
+.slide-stage {
+  margin: 16px;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+.slide-paper { background: #fff; }
+.slides-preview nav, .slide-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  color: #353b44;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.slide-error { min-height: 160px; }
+.slides-preview nav {
+  border-top: 1px solid #dfe3e9;
+  padding: 8px 16px;
+  position: relative;
+  user-select: none;
+}
+.slides-preview nav button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.slides-preview nav button:hover:enabled { background: #f0f2f5; }
+.slides-preview nav button:disabled { cursor: default; color: #c6cbd3; }
+.slides-preview nav svg {
+  width: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.slide-counter { min-width: 86px; text-align: center; font-variant-numeric: tabular-nums; }
+.slide-hint { position: absolute; right: 20px; color: #687180; font-size: 12px; }
+.slides-preview nav input { position: absolute; left: 18px; width: 20%; accent-color: #bd502e; }

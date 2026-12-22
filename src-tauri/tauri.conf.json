@@ -6,8 +6,8 @@
   "build": {
     "frontendDist": "../src",
     "devUrl": null,
-    "beforeDevCommand": "",
-    "beforeBuildCommand": ""
+    "beforeDevCommand": "node scripts/prepare-preview-assets.cjs",
+    "beforeBuildCommand": "node scripts/prepare-preview-assets.cjs"
   },
   "app": {
     "withGlobalTauri": true,

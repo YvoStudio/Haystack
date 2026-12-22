@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <!-- WebKit 的沙箱中 'self' 不包含应用的 tauri://localhost 资源。 -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' tauri://localhost; style-src 'self' tauri://localhost 'unsafe-inline'; img-src data: blob:; font-src data: blob:; base-uri 'none'; form-action 'none'">
+  <title>文档预览</title>
+  <style>
+    html { background: #edf0f4; }
+    body { margin: 0; }
+    .document-scroll { height: 100vh; overflow: auto; overscroll-behavior: contain; outline: none; }
+    #document .docx-wrapper { background: transparent; padding: 16px 0 0; }
+    #document .docx-wrapper > section.docx {
+      background: white;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 4px #0002;
+      width: 210mm;
+      min-height: 297mm;
+      padding: 25mm;
+    }
+  </style>
+  <script src="vendor/jszip.min.js"></script>
+  <script src="preview-scroll.js"></script>
+  <script src="office-frame.js"></script>
+</head>
+<body><main id="document"></main></body>
+</html>

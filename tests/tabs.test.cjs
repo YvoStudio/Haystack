@@ -148,3 +148,25 @@ test('history is bounded and remains navigable after restore', () => {
   restored.travel(-99);
   assert.equal(restored.active.path, '0/50/');
 });
+
+test('temporary Finder roots and their history never appear in saved sessions', () => {
+  const session = new TabSession([...roots]);
+  const external = { path: '/outside', name: 'External' };
+  assert.equal(session.finderRoot(roots[1]), 1);
+  assert.equal(session.finderRoot(external), 2);
+  assert.equal(session.finderRoot(external), 2);
+  session.open('2/photos/');
+  session.open('1/reports/');
+  session.navigate('2/local/');
+  session.navigate('1/end/');
+  const saved = session.snapshot();
+  assert.deepEqual(saved.roots, ['/home', '/projects']);
+  assert.deepEqual(saved.tabs.map(tab => tab.path), ['0/', '1/end/']);
+  assert.deepEqual(saved.tabs[1].history, ['1/reports/', '1/end/']);
+  assert.equal(saved.activeIndex, 1);
+  const restored = create(saved);
+  assert.ok(restored.travel(-1));
+  assert.equal(restored.active.path, '1/reports/');
+  assert.ok(session.travel(-1));
+  assert.equal(session.active.path, '2/local/');
+});
