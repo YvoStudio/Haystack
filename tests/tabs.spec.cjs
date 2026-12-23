@@ -47,6 +47,29 @@ test('folders open via modifier click, middle click, context menu, more menu and
   await expect(page.getByRole('tab')).toHaveCount(6);
 });
 
+test('the file scrollbar starts below the address bar even when it wraps', async ({ page }) => {
+  await row(page, 'Alpha').locator('.file-name').click();
+  await expect(row(page, 'a49.txt')).toBeAttached();
+  const pane = page.locator('.main');
+  const headers = () => Promise.all(['.tabs-bar', '.topbar'].map(selector => page.locator(selector).boundingBox()));
+  const heights = [];
+  for (const width of [1280, 900]) {
+    await page.setViewportSize({ width, height: 600 });
+    const before = await headers();
+    const bar = before[1];
+    heights.push(bar.height);
+    const list = await pane.boundingBox();
+    expect(list.y).toBeCloseTo(bar.y + bar.height, 0);
+    const scrollTop = () => pane.evaluate(el => el.scrollTop);
+    const initial = await scrollTop();
+    await page.mouse.move(list.x + list.width / 2, list.y + list.height / 2);
+    await page.mouse.wheel(0, 350);
+    await expect.poll(scrollTop).toBeGreaterThan(initial);
+    expect(await headers()).toEqual(before);
+  }
+  expect(heights[1]).toBeGreaterThan(heights[0]);
+});
+
 test('view, sort, selection, scroll and search are isolated and restored on reload', async ({ page }) => {
   await row(page, 'Alpha').locator('.file-name').click();
   await expect(row(page, 'a49.txt')).toBeAttached();
@@ -177,9 +200,26 @@ test('native macOS menu events use the same tab actions and modal protection', a
   await expect(page.getByRole('tab')).toHaveCount(2);
 });
 
-test('many tabs remain horizontally scrollable at the minimum window size', async ({ page }) => {
+test('many tabs share one row and expand on hover at the minimum window size', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await page.evaluate(() => { for (let i = 0; i < 16; i++) openTab('0/Alpha/', { background: true }); });
+  const list = page.locator('#tabList');
+  const tabs = list.locator('.folder-tab');
+  const checkLayout = (expanded = -1) => expect.poll(() => list.evaluate((list, index) => {
+    const bounds = list.getBoundingClientRect();
+    const boxes = Array.from(list.querySelectorAll('.folder-tab'), tab => tab.getBoundingClientRect());
+    const widths = boxes.filter((_, i) => i !== index).map(box => box.width);
+    return {
+      overflow: list.scrollWidth - list.clientWidth,
+      oneRow: boxes.every(box => box.top === boxes[0].top && box.width > 0 &&
+        box.left >= bounds.left - 1 && box.right <= bounds.right + 1),
+      equal: Math.max(...widths) - Math.min(...widths) < 1,
+      expandedWidth: Math.round(boxes[index]?.width || 0),
+    };
+  }, expanded)).toEqual({ overflow: 0, oneRow: true, equal: true, expandedWidth: expanded < 0 ? 0 : 190 });
+
+  await expect(tabs).toHaveCount(17);
+  await checkLayout();
   await page.keyboard.press('Control+9');
   await expect(page.getByRole('tab').last()).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#btnNewTab')).toBeInViewport();
@@ -188,6 +228,38 @@ test('many tabs remain horizontally scrollable at the minimum window size', asyn
   await page.keyboard.press('Control+1');
   await expect(page.getByRole('tab').first()).toHaveAttribute('aria-selected', 'true');
   await expect(activeTab(page)).toBeInViewport();
+
+  for (const index of [0, 8, 16]) {
+    const tab = tabs.nth(index);
+    await tab.hover();
+    await checkLayout(index);
+    if (index === 16) {
+      await tab.locator('.tab-close').click();
+      await expect(tabs).toHaveCount(16);
+      await expect(page.getByRole('tab').first()).toHaveAttribute('aria-selected', 'true');
+    }
+    await page.mouse.move(450, 300);
+    await checkLayout();
+  }
+});
+
+test('clicking the original center of a compressed tab selects it even after expansion', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.evaluate(() => { for (let i = 0; i < 16; i++) openTab('0/Alpha/', { background: true }); });
+  const tabs = page.locator('.folder-tab');
+  for (const index of [16, 0]) {
+    const tab = tabs.nth(index);
+    const box = await tab.boundingBox();
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await expect(tab).toHaveCSS('width', '190px');
+    await page.mouse.click(x, y);
+    await expect(tabs).toHaveCount(17);
+    await expect(tab.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+    await page.mouse.move(450, 300);
+    await expect.poll(async () => (await tab.boundingBox()).width).toBeCloseTo(box.width, 0);
+  }
 });
 
 test('inaccessible restored folders show an error without blocking other tabs', async ({ page }) => {

@@ -29,7 +29,7 @@ test.describe('macOS title bar', () => {
     await page.setViewportSize({ width: 900, height: 600 });
     for (let i = 0; i < 5; i++) await page.locator('#btnNewTab').click();
     await expect(page.getByRole('tab')).toHaveCount(6);
-    expect(await page.locator('#tabList').evaluate(list => list.scrollWidth > list.clientWidth)).toBe(true);
+    await expect.poll(() => page.locator('#tabList').evaluate(list => list.scrollWidth - list.clientWidth)).toBe(0);
     const draggable = await page.locator('#btnNewTab').evaluate(button => {
       const { right, top, height } = button.getBoundingClientRect();
       return document.elementFromPoint(right + 20, top + height / 2)?.hasAttribute('data-tauri-drag-region');

@@ -1,11 +1,15 @@
 [package]
 name = "haystack"
-version = "0.2.0"
+version = "0.3.0"
 description = "Haystack desktop file manager"
 authors = ["YvoStudio"]
 edition = "2021"
 license = "GPL-3.0-or-later"
 rust-version = "1.77"
+
+[workspace]
+members = ["finder-service"]
+resolver = "2"
 
 [lib]
 name = "haystack_lib"
@@ -38,9 +42,10 @@ tauri-plugin-global-shortcut = "2"
 notify = "6.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+haystack-finder = { path = "finder-service" }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSResponder", "NSPasteboard"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSEnumerator", "NSObject", "NSString", "NSURL", "NSValue"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSObject", "NSString", "NSURL"] }
 
 [dev-dependencies]
 tempfile = "3"

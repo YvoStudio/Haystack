@@ -1,0 +1,12 @@
+{
+  "build": {
+    "beforeBundleCommand": "node scripts/bundle-copy-service.cjs"
+  },
+  "bundle": {
+    "macOS": {
+      "files": {
+        "Helpers/HaystackCopyPath.app": "target/copy-service/HaystackCopyPath"
+      }
+    }
+  }
+}

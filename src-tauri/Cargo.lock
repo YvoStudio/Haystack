@@ -1636,11 +1636,12 @@ checksum = "4f467dd6dccf739c208452f8014c75c18bb8301b050ad1cfb27153803edb0f51"
 
 [[package]]
 name = "haystack"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "dirs 5.0.1",
+ "haystack-finder",
  "image",
  "mime_guess",
  "notify",
@@ -1664,6 +1665,15 @@ dependencies = [
  "tiny_http",
  "url",
  "walkdir",
+]
+
+[[package]]
+name = "haystack-finder"
+version = "0.1.0"
+dependencies = [
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
 ]
 
 [[package]]

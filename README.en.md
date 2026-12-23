@@ -33,6 +33,7 @@ Click a file or use the Open in Haystack service in Finder. Press Esc to close t
 Office previews are limited to 32 MiB and show up to the first 1,000 rows and 128 columns per sheet. Password-protected files and oversized expanded content cannot be previewed. Complex layouts, charts and page breaks may differ from the original application. Slide animations, audio and video do not play.
 
 ### Using tabs
+- Tabs shrink to fit a single row. Hover over a tab to restore its usual width and move away to share the space evenly again.
 - Click `+` to open the current folder in a new tab; click a tab to switch, or its `×` / middle-click to close (one tab always remains)
 - Right-click a folder or use its “···” menu to **open in a new tab**; supported in lists, thumbnails, sidebar, breadcrumbs, folder bookmarks and folder search results
 - `Cmd/Ctrl+click` or middle-click a folder to open in the background; add `Shift` to activate the new tab
@@ -84,11 +85,13 @@ Download the package for your platform from [Releases](https://github.com/YvoStu
 
 Download the `.dmg` (`aarch64` for Apple Silicon, `x64` for Intel) and drag it to your Applications folder. The app is Apple-signed and notarized.
 
-In Finder, right-click selected files or folders and choose **Services → 在 Haystack 中打开** (Open in Haystack). Haystack launches or brings its existing window forward. Each item opens in a new tab. Files are selected in their parent folders, and if the last item is a file, its preview opens automatically.
+In Finder, right-click selected files or folders and choose **Services → 复制绝对路径** (Copy Absolute Path) to copy their full paths to the clipboard. File paths include the filename and extension. If you select multiple items, Haystack copies one path per line. A bundled background service keeps Finder in focus and works even when Haystack is closed.
+
+Choose **Services → 在 Haystack 中打开** (Open in Haystack) to launch Haystack or bring its existing window forward. Each item opens in a new tab. Files are selected in their parent folders, and if the last item is a file, its preview opens automatically.
 
 Folders outside your configured roots appear as temporary local folders in the sidebar. They do not change settings or saved sessions. Bookmarks, color tags and network links are unavailable for these folders. Reloading the window or quitting the app clears temporary tabs.
 
-If the command is missing, launch Haystack once from Applications and check that the service is enabled in **System Settings → Keyboard → Keyboard Shortcuts → Services**.
+If either command is missing, launch Haystack once from Applications and check that the corresponding service is enabled in **System Settings → Keyboard → Keyboard Shortcuts → Services**.
 
 ### Windows
 

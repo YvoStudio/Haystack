@@ -61,6 +61,17 @@ function restoreActiveTabView() {
   displayedTabPath = tab.path;
 }
 
+// A compressed tab on the right expands to the left. Reveal its close button
+// on the expanding edge so clicking the original tab still selects it.
+function positionTabCloseButtons() {
+  const tabs = tabList.children;
+  const compact = tabList.clientWidth <= tabs.length * 112;
+  for (let i = 0; i < tabs.length; i++) {
+    tabs[i].classList.toggle('close-left', compact && i >= tabs.length / 2);
+  }
+}
+new ResizeObserver(positionTabCloseButtons).observe(tabList);
+
 function renderTabBar() {
   const focused = document.activeElement?.closest('[data-tab-id]')?.dataset.tabId;
   tabList.replaceChildren();
@@ -99,18 +110,12 @@ function renderTabBar() {
     wrapper.append(button, close);
     tabList.appendChild(wrapper);
   }
+  positionTabCloseButtons();
   document.getElementById('btnBack').disabled = !tabSession.canBack;
   document.getElementById('btnForward').disabled = !tabSession.canForward;
   document.getElementById('btnNewTab').disabled = false;
   document.getElementById('content').setAttribute('aria-labelledby', tabSession.activeId);
   if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
-  const active = document.getElementById(tabSession.activeId)?.parentElement;
-  if (active) {
-    const bounds = active.getBoundingClientRect();
-    const viewport = tabList.getBoundingClientRect();
-    if (bounds.left < viewport.left) tabList.scrollLeft -= viewport.left - bounds.left;
-    else if (bounds.right > viewport.right) tabList.scrollLeft += bounds.right - viewport.right;
-  }
   window.HaystackLiveUpdates.sync();
 }
 
