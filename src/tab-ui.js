@@ -10,6 +10,14 @@ const finderSelection = new WeakMap();
 const mainPane = document.querySelector('.main');
 const tabList = document.getElementById('tabList');
 
+if (window.__TAURI__ && navigator.platform.startsWith('Mac')) {
+  document.documentElement.classList.add('macos');
+  // Tauri checks the exact mouse target. Leave buttons and folder tabs interactive.
+  for (const area of document.querySelectorAll('.logo-bar, .logo, .logo-actions, .tabs-bar, .tab-list')) {
+    area.setAttribute('data-tauri-drag-region', '');
+  }
+}
+
 function readHashPath() {
   const raw = location.hash.replace(/^#\/?/, '');
   try { return decodeURIComponent(raw); } catch { return raw; }

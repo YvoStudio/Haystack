@@ -1,7 +1,8 @@
 /* Folder tabs stay visible while the file pane scrolls. */
+:root { --tabs-bar-height: 38px; }
 .main { min-width: 0; }
 .tabs-bar {
-  position: sticky; top: 0; z-index: 11; height: 38px;
+  position: sticky; top: 0; z-index: 11; height: var(--tabs-bar-height);
   display: flex; align-items: center; gap: 6px;
   margin: 0 -32px; padding: 0 12px;
   background: #f0f0f0; border-bottom: 1px solid #ddd;
@@ -37,8 +38,23 @@
 .tab-close:disabled, .nav-history button:disabled { opacity: 0.3; cursor: default; background: none; }
 .tab-select:focus-visible, .tab-close:focus-visible, .tab-new:focus-visible,
 .nav-history button:focus-visible { outline: 2px solid #8b5cf6; outline-offset: -2px; }
-.main .topbar { top: 38px; }
+.main .topbar { top: var(--tabs-bar-height); }
 .nav-history { display: flex; gap: 2px; margin-right: 10px; flex-shrink: 0; }
+
+/* The macOS window buttons share the first row with the sidebar and tabs. */
+.macos .sidebar { container-type: inline-size; }
+.macos .sidebar .logo-bar {
+  height: var(--tabs-bar-height); left: 0; padding: 0 6px 0 78px; justify-content: flex-end;
+}
+.macos .sidebar .logo { display: none; font-size: 16px; }
+@container (min-width: 280px) {
+  .macos .sidebar .logo-bar { padding: 0 14px 0 84px; justify-content: space-between; }
+  .macos .sidebar .logo { display: block; }
+}
+/* Keep a drag target even when tabs fill the entire list. */
+.macos .tabs-bar { padding-right: 44px; }
+[data-tauri-drag-region] { -webkit-user-select: none; user-select: none; }
+
 @media (max-width: 700px) {
   .main { padding: 0 16px; }
   .tabs-bar { margin: 0 -16px; }

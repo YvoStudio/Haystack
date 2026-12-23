@@ -110,14 +110,32 @@
     margin: 0 -32px 0; padding: 0 32px; font-size: 15px; color: #999;
     position: sticky; top: 0; background: #f8f8f8; z-index: 10;
     border-bottom: 1px solid #eee;
-    height: 40px; display: flex; align-items: center;
+    min-height: 40px; display: flex; align-items: center; flex-wrap: wrap;
+    container-type: inline-size;
   }
-  .breadcrumb { display: flex; align-items: center; flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scrollbar-width: thin; }
-  .breadcrumb::-webkit-scrollbar { height: 4px; }
-  .breadcrumb::-webkit-scrollbar-thumb { background: #ddd; border-radius: 2px; }
-  .breadcrumb a { color: #555; text-decoration: none; flex-shrink: 0; white-space: nowrap; }
-  .breadcrumb a:hover { color: #111; }
-  .breadcrumb span { margin: 0 4px; color: #ccc; flex-shrink: 0; white-space: nowrap; }
+  .breadcrumb, .bc-actions, .bc-path, .bc-item {
+    display: flex; align-items: center; min-width: 0; white-space: nowrap;
+  }
+  .breadcrumb { flex: 1; min-height: 34px; position: relative; container-type: inline-size; }
+  .bc-actions, .bc-item { flex: none; }
+  #btnBcMore { margin-left: 16px; }
+  .bc-path { overflow: hidden; }
+  .bc-item:not(:first-child)::before { content: "/"; margin: 0 4px; color: #bbb; }
+  .bc-item[hidden] { display: none; }
+  .bc-ellipsis { color: #777; }
+  .bc-path.is-shortened .bc-item:not(.bc-ellipsis) {
+    flex-shrink: 1; min-width: min(var(--label-width, 0px), 30%);
+  }
+  .bc-path a { color: #555; text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
+  .bc-path a:hover { color: #111; }
+  .bc-actions > span, .bc-color-dot { margin: 0 4px; flex-shrink: 0; }
+  .bc-tooltip {
+    display: none; position: absolute; top: calc(100% + 3px); left: 0; z-index: 1;
+    width: max-content; max-width: min(640px, 100%); white-space: pre-wrap; overflow-wrap: anywhere;
+    padding: 6px 10px; border-radius: 6px; background: #333; color: #fff;
+    font-size: 12px; line-height: 1.5; box-shadow: 0 2px 8px #0002; pointer-events: none;
+  }
+  .bc-path.is-shortened:hover + .bc-tooltip { display: block; }
 
   .btn-star {
     border: none; background: none; cursor: pointer; font-size: 18px;
@@ -141,6 +159,26 @@
   }
   .search-input:focus { width: 220px; background: #fff; box-shadow: 0 0 0 1.5px #bbb; }
   .search-input::placeholder { color: #aaa; }
+  /* Reserve space for both ends of the path as the sidebar expands. */
+  @container (max-width: 800px) {
+    .search-input, .search-input:focus { width: clamp(96px, 100cqw - 530px, 160px); }
+  }
+  @container (max-width: 600px) {
+    .search-wrap { flex-basis: 100%; min-width: 0; justify-content: flex-end; padding-bottom: 6px; }
+    .search-wrap > span:first-child { min-width: 0; }
+    .search-input, .search-input:focus { width: 160px; max-width: 100%; min-width: 0; }
+  }
+  @container (max-width: 400px) {
+    #bcStats { display: none; }
+    .search-wrap { gap: 4px; }
+    .search-wrap .btn-bookmarks, .search-wrap .view-mode { padding-inline: 5px; }
+    .topbar .nav-history { gap: 0; margin-right: 4px; }
+    .topbar .nav-history button { width: 18px; }
+  }
+  @container (max-width: 250px) {
+    .bc-actions #btnBcMore, .bc-actions .btn-star, .bc-actions .btn-create { margin-left: 4px; }
+    .bc-actions > span { margin: 0; }
+  }
 
   .search-results {
     position: absolute; top: 32px; right: 0; width: 500px; max-height: 70vh;
@@ -1141,12 +1179,64 @@ function highlightTree(rel, scroll = true) {
 }
 
 // ---- 右侧文件列表 ----
+let breadcrumbObserver;
+function fitBreadcrumb(bc) {
+  breadcrumbObserver?.disconnect();
+  const path = bc.querySelector('.bc-path');
+  const actions = bc.querySelector('.bc-actions');
+  const items = Array.from(path.children);
+  const gap = document.createElement('div');
+  gap.className = 'bc-item bc-ellipsis';
+  gap.textContent = '...';
+  path.appendChild(gap);
+
+  // Measure once with every directory visible, including the slash before it.
+  // Keep the original links so folding never changes their navigation targets.
+  const widths = items.map(item => item.getBoundingClientRect().width);
+  const total = widths.reduce((sum, width) => sum + width, 0);
+  const gapWidth = gap.getBoundingClientRect().width;
+  // A single unusually long name must not squeeze the other end out of view.
+  for (const i of [0, items.length - 1]) {
+    items[i].style.setProperty('--label-width', widths[i] + 'px');
+  }
+  function fit() {
+    const available = bc.getBoundingClientRect().right - path.getBoundingClientRect().left
+      - actions.getBoundingClientRect().width;
+    const shortened = total > available;
+    path.classList.toggle('is-shortened', shortened);
+    if (shortened) path.setAttribute('aria-describedby', 'bcTooltip');
+    else path.removeAttribute('aria-describedby');
+    let left = 1;
+    let right = items.length - 1;
+    if (shortened && items.length > 2) {
+      // Grow both ends towards the middle, preferring the immediate parent on ties.
+      let room = available - widths[0] - widths[right] - gapWidth;
+      while (left < right) {
+        const preferRight = items.length - right <= left;
+        if (widths[right - 1] <= room && (preferRight || widths[left] > room)) {
+          room -= widths[--right];
+        } else if (widths[left] <= room) {
+          room -= widths[left++];
+        } else break;
+      }
+      if (gap.nextSibling !== items[left]) path.insertBefore(gap, items[left]);
+    } else {
+      gap.remove();
+    }
+    items.forEach((item, i) => { item.hidden = shortened && i >= left && i < right; });
+  }
+  fit();
+  // Watch the available space, not the folded path. Counts load asynchronously.
+  breadcrumbObserver = new ResizeObserver(fit);
+  breadcrumbObserver.observe(bc);
+  breadcrumbObserver.observe(actions);
+}
+
 function renderBreadcrumb(navPath) {
   const bc = document.getElementById('breadcrumb');
   const { rootIdx, rel } = parseNavPath(navPath);
-  const hc = window.__haystack;
-  const roots = (hc && hc._cfgSyncRef && hc._cfgSyncRef() && hc._cfgSyncRef().roots) || [];
-  const rootName = roots[rootIdx] ? (roots[rootIdx].name || '根' + rootIdx) : '根' + rootIdx;
+  const root = tabSession.rootConfig[rootIdx];
+  const rootName = root?.name || '根' + rootIdx;
   const parts = rel.split('/').filter(Boolean);
   let html = '';
   const currentColor = getColorTag(navPath);
@@ -1155,26 +1245,34 @@ function renderBreadcrumb(navPath) {
   }
   const escapeHtml = text => String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   const hashFor = path => path.split('/').map(encodeURIComponent).join('/');
-  html += `<a href="#/${hashFor(makeNavPath(rootIdx, ''))}">${escapeHtml(rootName)}</a>`;
+  html += '<nav class="bc-path" aria-label="当前路径">';
   let acc = '';
-  for (const p of parts) {
-    acc += p + '/';
-    html += `<span>/</span><a href="#/${hashFor(makeNavPath(rootIdx, acc))}">${escapeHtml(p)}</a>`;
+  for (const [i, name] of [rootName, ...parts].entries()) {
+    if (i) acc += name + '/';
+    html += `<div class="bc-item"><a href="#/${hashFor(makeNavPath(rootIdx, acc))}">${escapeHtml(name)}</a></div>`;
   }
+  html += '</nav><div id="bcTooltip" class="bc-tooltip" role="tooltip"></div><div class="bc-actions">';
   const starred = isBookmarked(navPath);
   const starSvg = starred
     ? `<svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.6.8-4.9 4.5 1.3 6.9L12 17.3 6.1 20.5l1.3-6.9L2.5 9.1l6.6-.8z" fill="#f59e0b" stroke="#f59e0b" stroke-width="1" stroke-linejoin="round"/></svg>`
     : `<svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2l2.9 6.3 6.6.8-4.9 4.5 1.3 6.9L12 17.3 6.1 20.5l1.3-6.9L2.5 9.1l6.6-.8z" fill="none" stroke="#aaa" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
-  html += `<button class="btn-more" id="btnBcMore" title="更多操作" style="margin-left:16px;">···</button>`;
+  html += `<button class="btn-more" id="btnBcMore" title="更多操作">···</button>`;
   if (!tabSession.isTemporary(navPath)) {
     html += `<button class="btn-star${starred ? ' active' : ''}" id="btnStar" title="${starred ? '取消收藏' : '收藏当前目录'}">${starSvg}</button>`;
   }
   html += `<span id="bcStats" style="font-size:11px;color:#999;margin-left:8px;white-space:nowrap;"></span>`;
   html += `<span style="position:relative;display:inline-flex;margin-left:4px;"><button class="btn-create" id="btnCreate" title="新建文件"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button><div class="create-menu" id="createMenu"></div></span>`;
-  bc.innerHTML = html;
+  bc.innerHTML = html + '</div>';
+  const tooltip = bc.querySelector('.bc-tooltip');
+  const base = root?.path || rootName;
+  const sep = base.includes('\\') && !base.includes('/') ? '\\' : '/';
+  tooltip.textContent = parts.length ? base.replace(/[\\/]$/, '') + sep + parts.join(sep) : base;
+  fitBreadcrumb(bc);
   document.getElementById('btnStar')?.addEventListener('click', () => {
+    const stats = document.getElementById('bcStats').textContent;
     toggleBookmark(navPath);
     renderBreadcrumb(navPath);
+    document.getElementById('bcStats').textContent = stats;
   });
   document.getElementById('btnBcMore').addEventListener('click', async (e) => {
     e.stopPropagation();
@@ -1210,7 +1308,7 @@ function setupCreateMenu(navPath) {
   const btn = document.getElementById('btnCreate');
   const menu = document.getElementById('createMenu');
   menu.innerHTML = '';
-  // 移到 body 下，避免被 .breadcrumb 的 overflow:hidden 裁切
+  // 移到 body 下，避免定位受工具栏布局影响
   menu.style.position = 'fixed';
   document.body.appendChild(menu);
   for (const t of FILE_TEMPLATES) {
