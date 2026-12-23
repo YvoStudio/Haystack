@@ -200,26 +200,48 @@ test('native macOS menu events use the same tab actions and modal protection', a
   await expect(page.getByRole('tab')).toHaveCount(2);
 });
 
-test('many tabs share one row and expand on hover at the minimum window size', async ({ page }) => {
+test('crowded tabs expand to their own label width with the close button on the right', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
-  await page.evaluate(() => { for (let i = 0; i < 16; i++) openTab('0/Alpha/', { background: true }); });
   const list = page.locator('#tabList');
   const tabs = list.locator('.folder-tab');
-  const checkLayout = (expanded = -1) => expect.poll(() => list.evaluate((list, index) => {
+  const names = ['作业', '特别长的文件夹名称应该按照可用宽度自动显示省略号'];
+  await page.evaluate(names => {
+    for (const name of names) {
+      fixture.dirs['/home/' + name] = [];
+      openTab('0/' + name + '/', { background: true });
+    }
+  }, names);
+  const natural = await tabs.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
+  expect(natural[1]).toBeLessThan(115);
+  expect(natural[2]).toBeGreaterThan(natural[1]);
+  expect(natural[2]).toBeLessThanOrEqual(190);
+  const clipped = index => tabs.nth(index).locator('.tab-label').evaluate(el => el.scrollWidth > el.clientWidth);
+  expect(await clipped(1)).toBe(false);
+  expect(await clipped(2)).toBe(true);
+  const shortTab = tabs.nth(1);
+  await shortTab.hover();
+  await expect.poll(async () => (await shortTab.boundingBox()).width).toBeCloseTo(natural[1], 0);
+  await page.mouse.move(450, 300);
+
+  await page.evaluate(([short, long]) => {
+    for (let i = 3; i < 17; i++) openTab('0/' + (i === 16 ? long : short) + '/', { background: true });
+  }, names);
+  const checkLayout = () => expect.poll(() => list.evaluate(list => {
     const bounds = list.getBoundingClientRect();
     const boxes = Array.from(list.querySelectorAll('.folder-tab'), tab => tab.getBoundingClientRect());
-    const widths = boxes.filter((_, i) => i !== index).map(box => box.width);
     return {
       overflow: list.scrollWidth - list.clientWidth,
       oneRow: boxes.every(box => box.top === boxes[0].top && box.width > 0 &&
         box.left >= bounds.left - 1 && box.right <= bounds.right + 1),
-      equal: Math.max(...widths) - Math.min(...widths) < 1,
-      expandedWidth: Math.round(boxes[index]?.width || 0),
     };
-  }, expanded)).toEqual({ overflow: 0, oneRow: true, equal: true, expandedWidth: expanded < 0 ? 0 : 190 });
+  })).toEqual({ overflow: 0, oneRow: true });
 
   await expect(tabs).toHaveCount(17);
   await checkLayout();
+  // Icon-only tabs should share the row, not bunch up at the left edge.
+  const strip = await list.boundingBox();
+  const last = await tabs.last().boundingBox();
+  expect(strip.x + strip.width - last.x - last.width).toBeLessThan(32);
   await page.keyboard.press('Control+9');
   await expect(page.getByRole('tab').last()).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#btnNewTab')).toBeInViewport();
@@ -229,31 +251,43 @@ test('many tabs share one row and expand on hover at the minimum window size', a
   await expect(page.getByRole('tab').first()).toHaveAttribute('aria-selected', 'true');
   await expect(activeTab(page)).toBeInViewport();
 
-  for (const index of [0, 8, 16]) {
+  for (const [index, target] of [[0, natural[0]], [8, natural[1]], [16, natural[2]]]) {
     const tab = tabs.nth(index);
+    const before = (await tab.boundingBox()).width;
+    expect(before).toBeLessThan(target);
     await tab.hover();
-    await checkLayout(index);
+    await expect.poll(async () => (await tab.boundingBox()).width).toBeCloseTo(target, 0);
+    await checkLayout();
+    const close = tab.locator('.tab-close');
+    await expect(close).toBeVisible();
+    const label = await tab.locator('.tab-label').boundingBox();
+    expect((await close.boundingBox()).x).toBeGreaterThanOrEqual(label.x + label.width - 1);
     if (index === 16) {
-      await tab.locator('.tab-close').click();
+      // Move onto the expanded label, then deliberately aim for the close button.
+      await tab.locator('.tab-label').hover();
+      await close.click();
       await expect(tabs).toHaveCount(16);
       await expect(page.getByRole('tab').first()).toHaveAttribute('aria-selected', 'true');
     }
     await page.mouse.move(450, 300);
+    if (index !== 16) await expect.poll(async () => (await tab.boundingBox()).width).toBeCloseTo(before, 0);
     await checkLayout();
   }
 });
 
 test('clicking the original center of a compressed tab selects it even after expansion', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
-  await page.evaluate(() => { for (let i = 0; i < 16; i++) openTab('0/Alpha/', { background: true }); });
   const tabs = page.locator('.folder-tab');
-  for (const index of [16, 0]) {
+  await page.evaluate(() => openTab('0/', { background: true }));
+  const natural = (await tabs.first().boundingBox()).width;
+  await page.evaluate(() => { for (let i = 2; i < 17; i++) openTab('0/', { background: true }); });
+  for (const index of [16, 8, 0]) {
     const tab = tabs.nth(index);
     const box = await tab.boundingBox();
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     await page.mouse.move(x, y);
-    await expect(tab).toHaveCSS('width', '190px');
+    await expect.poll(async () => (await tab.boundingBox()).width).toBeCloseTo(natural, 0);
     await page.mouse.click(x, y);
     await expect(tabs).toHaveCount(17);
     await expect(tab.getByRole('tab')).toHaveAttribute('aria-selected', 'true');

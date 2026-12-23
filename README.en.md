@@ -33,7 +33,7 @@ Click a file or use the Open in Haystack service in Finder. Press Esc to close t
 Office previews are limited to 32 MiB and show up to the first 1,000 rows and 128 columns per sheet. Password-protected files and oversized expanded content cannot be previewed. Complex layouts, charts and page breaks may differ from the original application. Slide animations, audio and video do not play.
 
 ### Using tabs
-- Tabs shrink to fit a single row. Hover over a tab to restore its usual width and move away to share the space evenly again.
+- Tabs fit their folder names and shrink to stay on one row. Hover to expand a compressed tab. The close button always appears on the right.
 - Click `+` to open the current folder in a new tab; click a tab to switch, or its `×` / middle-click to close (one tab always remains)
 - Right-click a folder or use its “···” menu to **open in a new tab**; supported in lists, thumbnails, sidebar, breadcrumbs, folder bookmarks and folder search results
 - `Cmd/Ctrl+click` or middle-click a folder to open in the background; add `Shift` to activate the new tab
